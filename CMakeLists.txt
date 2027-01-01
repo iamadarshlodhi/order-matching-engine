@@ -19,9 +19,13 @@ add_executable(engine_tests
   tests/order_book_test.cpp 
   tests/matching_test.cpp 
   tests/cancel_test.cpp
+  tests/command_test.cpp
 )
 target_include_directories(engine_tests PRIVATE include)
 target_link_libraries(engine_tests PRIVATE GTest::gtest_main)
 
 include(GoogleTest)
 gtest_discover_tests(engine_tests)
+
+add_executable(engine src/main.cpp)
+target_include_directories(engine PRIVATE include)

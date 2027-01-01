@@ -14,7 +14,7 @@ set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
 enable_testing()
-add_executable(engine_tests tests/order_test.cpp tests/order_book_test.cpp)
+add_executable(engine_tests tests/order_test.cpp tests/order_book_test.cpp tests/matching_test.cpp)
 target_include_directories(engine_tests PRIVATE include)
 target_link_libraries(engine_tests PRIVATE GTest::gtest_main)
 

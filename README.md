@@ -31,12 +31,14 @@ ctest --test-dir build --output-on-failure
 1,000,000 generated actions (about 70% limit, 10% market, 20% cancel), seed 42, Release build.
 Latency comes from a separate run and includes the cost of reading the clock.
 
-Machine: TODO (CPU, RAM, OS, compiler)
+Machine: Intel Core i5-12450H, 16 GB RAM, Windows 11, GCC 16.2.0. Median of 5 runs.
 
 | Memory | Orders/s | p50 | p99 |
 |---|---|---|---|
-| Heap (`new`/`delete`) | TODO | TODO | TODO |
-| Pool (`unsynchronized_pool_resource`) | TODO | TODO | TODO |
+| Heap (`new`/`delete`) | 2,522,366 | 400 ns | 1,200 ns |
+| Pool (`unsynchronized_pool_resource`) | 2,552,155 | 400 ns | 1,200 ns |
+
+The pool made no meaningful difference on this workload.
 
 ## Limits
 - Single-threaded, one instrument, no networking or persistence

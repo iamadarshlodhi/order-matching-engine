@@ -4,6 +4,7 @@
 #include <iterator>
 #include <list>
 #include <map>
+#include <memory_resource>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -12,6 +13,22 @@
 
 class OrderBook {
 public:
+    // Book nodes are allocated from `memory`: the normal heap, or a pool.
+    explicit OrderBook(std::pmr::memory_resource* memory = std::pmr::new_delete_resource())
+        : bids_(memory), asks_(memory), index_(memory) {}
+
+    // Quantity still waiting for one order, if it is in the book.
+    std::optional<Quantity> remaining(OrderId id) const {
+        const auto found = index_.find(id);
+        if (found == index_.end()) return std::nullopt;
+        return found->second.position->quantity;
+    }
+
+    // Total quantity waiting on one side. Walks the whole side: for tests.
+    std::uint64_t totalQuantity(Side side) const {
+        return side == Side::Buy ? total(bids_) : total(asks_);
+    }
+
     // Matches the order against the other side, then rests what is left.
     std::vector<Trade> addLimit(Order order) {
         order.type = OrderType::Limit;
@@ -71,11 +88,13 @@ public:
     }
 
 private:
+    using Queue = std::pmr::list<Order>;
+
     // Where a waiting order lives, so cancel never has to search for it.
     struct Location {
         Side side;
         Price price;
-        std::list<Order>::iterator position;
+        Queue::iterator position;
     };
 
     static bool crosses(const Order& incoming, Price restingPrice) {
@@ -127,10 +146,19 @@ private:
     static std::list<Order> find(const Levels& levels, Price price) {
         const auto it = levels.find(price);
         if (it == levels.end()) return {};
-        return it->second;
+        return {it->second.begin(), it->second.end()};
     }
 
-    std::map<Price, std::list<Order>, std::greater<Price>> bids_;  // highest first
-    std::map<Price, std::list<Order>> asks_;                       // lowest first
-    std::unordered_map<OrderId, Location> index_;                  // waiting orders by ID
+    template <typename Levels>
+    static std::uint64_t total(const Levels& levels) {
+        std::uint64_t sum = 0;
+        for (const auto& level : levels) {
+            for (const Order& order : level.second) sum += order.quantity;
+        }
+        return sum;
+    }
+
+    std::pmr::map<Price, Queue, std::greater<Price>> bids_;  // highest first
+    std::pmr::map<Price, Queue> asks_;                       // lowest first
+    std::pmr::unordered_map<OrderId, Location> index_;                  // waiting orders by ID
 };

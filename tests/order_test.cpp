@@ -9,4 +9,3 @@ TEST(OrderTest, StoresItsFields) {
     EXPECT_EQ(order.price, 10150);
     EXPECT_EQ(order.quantity, 5u);
 }
-

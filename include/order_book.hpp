@@ -1,9 +1,11 @@
 #pragma once
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <list>
 #include <map>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 #include "order.hpp"
@@ -12,15 +14,43 @@ class OrderBook {
 public:
     // Matches the order against the other side, then rests what is left.
     std::vector<Trade> addLimit(Order order) {
+        order.type = OrderType::Limit;
         std::vector<Trade> trades;
         if (order.side == Side::Buy) {
             match(order, asks_, trades);
-            if (order.quantity > 0) bids_[order.price].push_back(order);
+            if (order.quantity > 0) rest(order, bids_);
         } else {
             match(order, bids_, trades);
-            if (order.quantity > 0) asks_[order.price].push_back(order);
+            if (order.quantity > 0) rest(order, asks_);
         }
         return trades;
+    }
+
+    // Takes whatever is available. Any unfilled quantity is discarded.
+    std::vector<Trade> addMarket(Order order) {
+        order.type = OrderType::Market;
+        std::vector<Trade> trades;
+        if (order.side == Side::Buy) {
+            match(order, asks_, trades);
+        } else {
+            match(order, bids_, trades);
+        }
+        return trades;
+    }
+
+    // Removes a waiting order. Returns false if it is not in the book.
+    bool cancel(OrderId id) {
+        const auto found = index_.find(id);
+        if (found == index_.end()) return false;
+
+        const Location location = found->second;
+        if (location.side == Side::Buy) {
+            erase(location, bids_);
+        } else {
+            erase(location, asks_);
+        }
+        index_.erase(found);
+        return true;
     }
 
     // Highest price a buyer is offering.
@@ -41,13 +71,35 @@ public:
     }
 
 private:
+    // Where a waiting order lives, so cancel never has to search for it.
+    struct Location {
+        Side side;
+        Price price;
+        std::list<Order>::iterator position;
+    };
+
     static bool crosses(const Order& incoming, Price restingPrice) {
+        if (incoming.type == OrderType::Market) return true;
         return incoming.side == Side::Buy ? incoming.price >= restingPrice
                                           : incoming.price <= restingPrice;
     }
 
     template <typename Levels>
-    static void match(Order& incoming, Levels& levels, std::vector<Trade>& trades) {
+    void rest(const Order& order, Levels& levels) {
+        auto& queue = levels[order.price];
+        queue.push_back(order);
+        index_[order.id] = {order.side, order.price, std::prev(queue.end())};
+    }
+
+    template <typename Levels>
+    static void erase(const Location& location, Levels& levels) {
+        const auto level = levels.find(location.price);
+        level->second.erase(location.position);
+        if (level->second.empty()) levels.erase(level);
+    }
+
+    template <typename Levels>
+    void match(Order& incoming, Levels& levels, std::vector<Trade>& trades) {
         while (incoming.quantity > 0 && !levels.empty()) {
             const auto level = levels.begin();  // best price
             if (!crosses(incoming, level->first)) break;
@@ -63,7 +115,10 @@ private:
             incoming.quantity -= filled;
             resting.quantity -= filled;
 
-            if (resting.quantity == 0) queue.pop_front();
+            if (resting.quantity == 0) {
+                index_.erase(resting.id);  // must happen before pop_front
+                queue.pop_front();
+            }
             if (queue.empty()) levels.erase(level);
         }
     }
@@ -77,4 +132,5 @@ private:
 
     std::map<Price, std::list<Order>, std::greater<Price>> bids_;  // highest first
     std::map<Price, std::list<Order>> asks_;                       // lowest first
+    std::unordered_map<OrderId, Location> index_;                  // waiting orders by ID
 };
